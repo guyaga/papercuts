@@ -1,0 +1,16 @@
+{
+  "_comment": "A worked frames.json for a ~40s, 7-scene papercuts explainer. Copy into your project folder, edit, then: gen_frames -> gen_clips -> gen_audio -> assemble. Captions ALL-CAPS; describe each scene concretely with the literal caption in quotes. Optional per-frame clipPrompt overrides the motion brief for that scene.",
+
+  "title": "Compound Interest, by OAK",
+  "slug": "oak_compound_interest",
+  "palette": "finance",
+  "frames": [
+    { "id": "f1", "caption": "COMPOUND INTEREST", "prompt": "TITLE CARD: large torn kraft label reading \"COMPOUND INTEREST\"; a smaller torn label below reading \"HOW MONEY GROWS ITSELF\"; a small acorn + \"OAK\" mark top-right; a brass coin and a tiny oak sprout in the bottom-left corner; green marker scribble underline." },
+    { "id": "f2", "caption": "PLANT A LITTLE", "prompt": "A torn kraft label \"PLANT A LITTLE\"; a brass coin being dropped like a seed into dark soil; a tiny sprout. Keep any hand as a simple cut-out, not a close-up." },
+    { "id": "f3", "caption": "IT EARNS INTEREST", "prompt": "A torn label \"IT EARNS INTEREST\"; the sprout a little taller with two coins; a small torn tag reading \"+5%\"." },
+    { "id": "f4", "caption": "THE INTEREST EARNS TOO", "prompt": "A torn label \"THE INTEREST EARNS TOO\"; small stacks of coins stepping upward like a bar chart; a hand-drawn arrow curving up." },
+    { "id": "f5", "caption": "TIME DOES THE WORK", "prompt": "A torn label \"TIME DOES THE WORK\"; a paper hourglass; two small torn calendar pages; a little potted plant growing coins instead of leaves." },
+    { "id": "f6", "caption": "A SEED BECOMES A TREE", "prompt": "A torn label \"A SEED BECOMES A TREE\"; a small paper oak tree whose canopy is made of coins, roots resting on a mound of coins; pressed-leaf accents." },
+    { "id": "f7", "caption": "START TODAY", "prompt": "SIGN-OFF: a torn kraft label \"START TODAY\"; a smaller label \"OAK — GROW YOUR MONEY\"; the acorn + \"OAK\" mark centered at the bottom; a small coin-growing plant to the right." }
+  ]
+}

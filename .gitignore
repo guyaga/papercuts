@@ -1,0 +1,14 @@
+node_modules/
+*.log
+.DS_Store
+.env
+
+# generated work
+projects/
+scenes/
+raw/
+output/
+*.mp4
+*.mp3
+*.webm
+.papercuts_work/

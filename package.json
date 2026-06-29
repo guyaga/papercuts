@@ -1,0 +1,25 @@
+{
+  "name": "10d10s-bonus-papercuts",
+  "version": "1.0.0",
+  "description": "Claude Code skill: handmade cut-and-paste collage STOP-MOTION videos — plan frames, generate collage scenes with gpt-image-2, animate them with ByteDance Seedance 2.0, then edit with ffmpeg + ElevenLabs music & paper foley. Course bonus for 10 Days 10 Skills.",
+  "type": "module",
+  "bin": {
+    "papercuts": "./setup.mjs"
+  },
+  "scripts": {
+    "setup": "node setup.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@google/genai": "^1.39.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/guyaga/papercuts"
+  },
+  "author": "Guy Aga",
+  "keywords": ["claude-code", "skill", "papercuts", "collage", "stop-motion", "seedance", "gpt-image-2", "elevenlabs", "ffmpeg"]
+}
