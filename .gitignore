@@ -1,14 +1,11 @@
-node_modules/
-*.log
-.DS_Store
 .env
-
-# generated work
-projects/
-scenes/
-raw/
-output/
+*.env
+!.env.example
+build/
+node_modules/
+__pycache__/
 *.mp4
+*.mov
 *.mp3
-*.webm
-.papercuts_work/
+*.wav
+.playwright-mcp/

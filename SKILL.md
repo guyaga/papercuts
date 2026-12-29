@@ -1,107 +1,138 @@
 ---
 name: papercuts
 description: >-
-  Create handmade cut-and-paste collage STOP-MOTION videos end to end — explainers, branded spots,
-  save-the-dates, teasers. Plan frames, generate collage scene images with gpt-image-2, animate each
-  one with ByteDance Seedance 2.0 (a cheap image-to-video API), then edit with ffmpeg (paper-dissolves,
-  blank-paper bookends, optional logo, ElevenLabs music + paper foley) and optionally QA with Gemini.
-  Use whenever the user wants a "papercuts" / paper-collage / torn-paper stop-motion animated short.
-allowed-tools: Read, Write, Edit, Bash, Glob
+  Make a narrated paper-cut explainer video: handmade cut-and-paste collage, stop-motion feel, voice-over,
+  burned-in paper captions (Hebrew right-to-left works), music ducked under the voice and paper foley.
+  Script first, then voice with timing (Eleven v4 or Gemini TTS), collage frames (GPT Image 2.5),
+  image-to-video animation with Kling 4.5 (fal or Pika, price shown first, cheap 480p draft first),
+  and an ffmpeg edit timed to the narration, then QA.
+  Use when the user wants a paper-cut, papercuts, paper collage, torn-paper or cut-out stop-motion video,
+  an explainer or short animated video "in paper style", or a narrated explainer for social media.
 ---
 
-# PAPERCUTS — collage stop-motion video pipeline (Seedance edition)
+# Papercuts: narrated paper-cut explainers
 
-The look: torn paper, halftone newsprint, hard scissor-cut cutouts, off-white paper, tape, marker
-scribbles, bold hand-printed labels, low stepped motion. Each video = a **title card → N content
-scenes → sign-off**, ~5–6s per scene. Frame count sets length: **frames ≈ ⌈seconds / 6⌉** (40s → 7
-frames, 60s → 10 frames).
+The look: torn paper, halftone newsprint, hard scissor-cut cut-outs, off-white paper, masking tape,
+stepped low-frame-rate motion. The film: **a short script → one collage frame per beat → each frame
+animated as stop-motion → cut to the voice-over**, with captions on torn-paper labels.
 
-The animation step uses **ByteDance Seedance 2.0** (image-to-video, via Runware) — a plain API call that
-runs the same on macOS / Linux / Windows. `scripts/` holds the muscle; `assets/` holds the locked STYLE
-text, palette presets, and the proven style-reference image. Default output has **no watermark** (reads
-as a client deliverable); pass a logo only when the user asks.
+`SKILL` below means this skill's folder, usually `~/.claude/skills/papercuts`. Every script takes
+`--project project.json` and writes into `build/` next to it.
 
-> Prereqs (run `node setup.mjs` to check): `OPENAI_API_KEY` (gpt-image-2, org-verified) + the
-> **gpt2-image** skill, `RUNWARE_API_KEY` (Seedance), `ELEVEN_API_KEY` (music/foley), `ffmpeg`/`ffprobe`
-> on PATH, and optionally `GEMINI_API_KEY` (QA). Reuses the sibling `gpt2-image` skill for frame gen.
+## 0. Check the setup (first time, and whenever something fails)
 
-Work inside a fresh **project folder** (e.g. `./oak_compound/`). All scripts live in the skill dir;
-reference them as `node <skillDir>/scripts/<script>.mjs`.
-
-## Workflow
-
-### 1 — Plan the frames
-Agree a topic + length, then write `frames.json` in the project folder. Keep each caption short and
-ALL-CAPS; describe the scene concretely (subjects + the literal caption in quotes). Frame 1 = title
-card, last frame = sign-off/CTA. Pick a `palette` preset (`assets/palettes.json`: botanical, finance,
-wedding, dev-retro, neutral, kids) or write raw palette text. See `examples/frames.example.json`.
-
-### 2 — Generate the scene images (gpt-image-2)
 ```bash
-node <skillDir>/scripts/gen_frames.mjs --frames frames.json --out scenes
+node SKILL/scripts/doctor.mjs
 ```
-Parallel gpt-image-2, 1536×864, high quality, using `assets/style_ref.png` for style consistency.
-Skips images that already exist (`--force` to redo).
+It lists what is connected and the next step for anything missing. Minimum: Node 18+, ffmpeg,
+Python with `pillow python-bidi`, `OPENAI_API_KEY`, one voice (ElevenLabs or `GEMINI_API_KEY`).
+Animation needs fal (genmedia CLI or `FAL_KEY`) or `PIKA_API_KEY`. Never print or commit keys.
 
-### 3 — QA the images before animating
-```bash
-bash <skillDir>/scripts/contact_sheet.sh images scenes/sheet.jpg 4 scenes/*.png
-```
-Read the sheet. **Verify every caption is spelled correctly** and the layout reads — fixing text now is
-free; fixing it after animation is not. Regenerate any bad frame (tighten its prompt) before step 4.
+## 1. Script first
 
-### 4 — Animate every scene with Seedance
-```bash
-node <skillDir>/scripts/gen_clips.mjs --frames frames.json --scenes scenes --out raw --model full --duration 5
-```
-Image-to-video per scene with a **locked-camera paper stop-motion** brief (keeps the layout, colors and
-ALL text; only in-place jitter/settle — no zoom or pan). Runs in parallel; `--force` to redo. It writes
-each clip to `raw/<id>.mp4` **and** a ready-to-assemble `build.json` in the project folder.
-- Tune motion per scene by adding a `"clipPrompt"` to that frame in `frames.json`, or override globally
-  with `--prompt "..."`. Use `--model fast` for cheaper drafts (no 1080p), `full` for final.
-- Cost: ~$0.13–0.16 per scene-second (a 7-scene / 5s video ≈ $5–6). Get the user's OK before running.
+Agree the topic, language (`he` or `en`), length and aspect (16:9, or 9:16 for Reels/TikTok). Then write
+the narration as **beats**, one beat per scene, following `references/script-writing.md`
+(20-25 s = 3-4 scenes, ~35-45 Hebrew or ~45-60 English words). Show the user the script and get a yes
+before spending anything. Check every fact and number.
 
-### 5 — Generate music + foley (sized to length)
-Length ≈ `intro(0.4) + Σ(clipDur) + outro(1.6)`; clips are your `--duration` (e.g. 7×5s ≈ 37s).
-```bash
-node <skillDir>/scripts/gen_audio.mjs music "<mood> acoustic bed, no vocals" 38000 audio/theme.mp3
-node <skillDir>/scripts/gen_audio.mjs foley "Continuous gentle paper handling foley: rustles, soft scissor cuts, taps. No music." 38000 audio/foley.mp3
-```
-(The generated `build.json` already points `music` → `audio/theme.mp3`, `foley` → `audio/foley.mp3`.)
+Write `project.json` in a new project folder (copy `SKILL/examples/compound-interest-he.json`):
 
-### 6 — Assemble
-```bash
-node <skillDir>/scripts/assemble.mjs --manifest build.json
+```json
+{
+  "title": "Compound interest", "slug": "compound_interest", "lang": "en", "aspect": "16:9",
+  "palette": "finance",
+  "voice": { "engine": "auto", "voice_id": "JBFqnCBsd6RMkjVDRZzb", "gemini_voice": "Charon" },
+  "animation": { "model": "kling-4.5", "resolution": "480p" },
+  "music": { "prompt": "warm light acoustic explainer bed" }, "foley": true,
+  "captions": { "on": true },
+  "scenes": [
+    { "id": "s1", "say": "Compound interest: how a small sum grows on its own.",
+      "prompt": "A small brass coin on a torn kraft patch, a tiny paper sprout growing from it...",
+      "motion": "The green paper sprout pushes up out of the coin and unfolds its leaves outward" }
+  ]
+}
 ```
-Paper-dissolve each clip, add blank-paper bookends, mux music + foley length-matched → `output/<slug>.mp4`.
-Add `"logo": "/path/to/logo.png"` (raster PNG, bottom-right) to `build.json` only if the user wants a
-watermark. (`trims` are all 0 — Seedance has no double-frame flash, so there's nothing to trim.)
-If ffmpeg isn't on PATH, set `FFMPEG` / `FFPROBE` env vars to the full paths.
+Edit choices in project.json: the film opens straight on scene 1's motion (`"intro": 0`, the default;
+blank paper at the start loses viewers). Put `"cut": "hard"` on the payoff scene so the biggest moment
+gets the only straight cut, and `"tail": 2.0` so the last line lands with a short hold before the end.
 
-### 7 — QA the final (optional), then deliver
+Palettes: `botanical, finance, wedding, dev-retro, neutral, kids` (`assets/palettes.json`) or your own text.
+`voice_id` is any ElevenLabs voice (the default is a premade voice; a member may use their own clone).
+
+## 2. Voice-over and timing
+
 ```bash
-node <skillDir>/scripts/verify.mjs --video output/<slug>.mp4 --title "<title>" \
-  --frames "1 title '<CAP1>'; 2 '<CAP2>'; … ; N sign-off"
+node SKILL/scripts/voice.mjs --project project.json
 ```
-Confirm order + spelling + clean audio (needs `GEMINI_API_KEY`). Or just read a final frame strip
-(`contact_sheet.sh clips …`). Then send the video to the user.
+Eleven v4 with `/with-timestamps` (CLI if signed in, else API), or Gemini 3.8 Flash TTS (`--engine gemini`,
+no subscription). Writes `build/voice/narration.*` and `build/timing.json`: **each scene lasts as long as its
+narration**, cuts land just before the next line, and captions get word timing. Listen to it. If the
+reported length is off target, edit the words and rerun with `--force` (cheap).
+
+## 3. Frames
+
+```bash
+node SKILL/scripts/gen_frames.mjs --project project.json --quality medium   # high for the final
+bash SKILL/scripts/contact_sheet.sh images build/frames/sheet.jpg 2 build/frames/s*.png
+```
+GPT Image 2.5 with `assets/style_ref.png` as the style reference. **Read the sheet**: one clear subject
+per frame, no stray text, nothing in the caption area, no hands or faces. Redo one with `--only s3 --force`.
+
+## 4. Captions, music, and a free animatic
+
+```bash
+python SKILL/scripts/captions.py --project project.json
+node SKILL/scripts/gen_audio.mjs --project project.json
+node SKILL/scripts/assemble.mjs --project project.json --stills
+```
+The animatic is the real cut with still frames: check timing, captions and mix before paying for motion.
+Music is ElevenLabs `music_v2_5`, instrumental, sized to the video; or use your own file
+(`"music": {"file": "track.mp3"}`). Music is ducked under the voice automatically.
+
+## 5. Animate (price first, cheap draft first)
+
+```bash
+node SKILL/scripts/animate.mjs price --project project.json
+node SKILL/scripts/animate.mjs run --project project.json --yes --wait
+```
+**Tell the user the price and get a yes before `--yes`.** Default: Kling 4.5 at 480p (draft, about
+$0.07/s). Final: `--resolution 1080p` (about $0.25/s; Kling 4.5 has no 720p). Each finished clip gets a 7-frame
+strip (`build/clips/<id>_motion.jpg`): look at it. If the named action doesn't happen, rewrite that scene's
+`motion` line as one bigger action and re-run only that scene (`--only s2 --redo s2`). Providers, prices
+and fixes: `references/animation-routes.md`. Jobs are saved in `build/clips/jobs.json`; never resubmit to
+check, run `animate.mjs status` instead.
+
+`node SKILL/scripts/make.mjs --project project.json` runs steps 2-4 and prints the animation price;
+add `--animate --yes` to finish. Each step skips work already done.
+
+## 6. Cut, then check before delivering
+
+```bash
+node SKILL/scripts/assemble.mjs --project project.json
+bash SKILL/scripts/contact_sheet.sh video build/sheet.jpg 6 1 build/<slug>.mp4
+node SKILL/scripts/verify.mjs --project project.json
+```
+The cut: 12 fps stepped motion, "on twos" (`edit.stepFps`; set 8 for a chunkier "on threes" look when
+floating pieces still feel smooth), paper dissolves (a hard cut where a scene says so),
+an opening on motion and a blank-paper end, captions, voice
+with ducked music and foley, loudness normalised to -16 LUFS. Then:
+- `ffprobe` the file: one video and one audio stream, the length `voice.mjs` reported.
+- **Read the frame sheet yourself**: order, no morphing, captions readable and (Hebrew) right to left.
+- `verify.mjs` (Gemini) transcribes the narration and captions and lists defects with timestamps.
+- If the `edit-director` skill is installed, run its critique mode on the cut.
+Fix, re-run only the broken step, then deliver the file path.
 
 ## Gotchas
-- **Get the user's OK before step 4** (Seedance is the metered cost). Any caption change ⇒ regenerate
-  that frame ⇒ re-animate that clip ⇒ re-assemble.
-- **Hands**: close-up fingers can morph in animation. Frame scene images to avoid close-up hands.
-- **Content filters**: keep people adult/generic; vintage sepia cutouts work well for couples. Seedance's
-  Runware backend rejects input images with **photoreal human faces** — keep faces collage/illustrated.
-- **Text is baked into the gpt-image-2 frames** — never use ffmpeg `drawtext` (fontconfig errors).
-  Seedance preserves the baked text well; verify spelling at step 3, not after.
-- **Locked camera**: the default brief pins the camera. If a clip still drifts/zooms, re-run that scene
-  (`--force`) or strengthen its `clipPrompt` ("absolutely no zoom, no pan, fixed framing").
-- **Windows**: no `bc`/`jq` — scripts use node/`awk`. `contact_sheet.sh` needs bash (use Git Bash).
 
-## Files
-- `scripts/gen_frames.mjs` — gpt-image-2 collage frames (via the gpt2-image skill).
-- `scripts/gen_clips.mjs` — **Seedance 2.0** animation per scene + writes `build.json`.
-- `scripts/gen_audio.mjs` — ElevenLabs music / foley. `scripts/assemble.mjs` — ffmpeg edit/mux.
-- `scripts/verify.mjs` — optional Gemini QA. `scripts/contact_sheet.sh` — frame/clip contact sheets.
-- `assets/style.txt` + `palettes.json` + `style_ref.png` — the locked papercut style system.
-- `examples/frames.example.json` — a worked frames.json.
+- Hebrew speech needs `eleven_v4` (set `"lang": "he"`). Hebrew on the command line can break in some
+  shells; the scripts pass text through files and arguments safely, so keep Hebrew in project.json.
+- No text in frames unless a scene has `"label"`; video models garble letters.
+- Close-up hands and faces morph. Keep subjects as objects, symbols and simple paper figures.
+- Kling moves only what the motion line names. One action per scene; things that must stay whole (an arrow,
+  a stem) are best named as staying still ("the arrows stay still and whole"). Moving thin, long pieces
+  (arrows, stems) is where tearing and clipping show up.
+- A clip shorter than its scene holds the last frame; keep each scene's narration within the clip length.
+- Windows: `drawtext` and fontconfig are unreliable, which is why captions are drawn by `captions.py`
+  (bundled OFL font `assets/fonts/SecularOne-Regular.ttf`, Hebrew + Latin).
+- `scan_doubleframe.sh build/clips/s*.mp4` finds the "formed, blank, rebuilt" flash some models make in
+  the first second. If it reports one, regenerate that scene (`animate.mjs run --only s2 --redo s2 --yes`).

@@ -1,0 +1,52 @@
+{
+  "title": "ריבית דריבית",
+  "slug": "compound_interest_he",
+  "lang": "he",
+  "aspect": "16:9",
+  "palette": "finance",
+  "voice": {
+    "engine": "auto",
+    "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+    "gemini_voice": "Charon"
+  },
+  "animation": {
+    "route": "auto",
+    "model": "kling-4.5",
+    "resolution": "480p"
+  },
+  "music": {
+    "prompt": "Warm, light acoustic explainer bed, soft plucked guitar and glockenspiel, gentle and curious, no vocals"
+  },
+  "foley": true,
+  "captions": {
+    "on": true
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "say": "ריבית דריבית: איך סכום קטן גדל לבד.",
+      "prompt": "A single small brass coin lying on a torn kraft-paper patch at the centre, a tiny green paper sprout growing out of it, halftone newsprint scraps and a strip of masking tape around it.",
+      "motion": "The green paper sprout pushes up out of the gold coin and unfolds its two leaves outward to the left and right, while the coin rocks from side to side"
+    },
+    {
+      "id": "s2",
+      "say": "שמים מאה שקל, ומקבלים עשרה שקלים ריבית בשנה.",
+      "prompt": "A cut-out paper hand-drawn piggy bank on the left; one big paper coin dropping into it; to the right a much smaller coin floating above it like a little bonus; arrows cut from red paper.",
+      "motion": "The big gold paper coin slides down from the top of the frame and drops into the piggy bank's slot, then the small gold coin hops up and to the right in three small jumps"
+    },
+    {
+      "id": "s3",
+      "say": "בשנה הבאה, הריבית מחושבת על מאה ועשר. הריבית מרוויחה ריבית.",
+      "prompt": "A stack of paper coins that is slightly taller than before, with small coins sprouting from the coins themselves like buds on a branch; a curling paper arrow looping back from the top coin to the bottom.",
+      "motion": "The gold paper coins at the top of the plant pop up one by one and grow bigger on their stems, each coin staying a separate flat disc beside the stem, while the coin stack and the teal paper arrows stay still and whole"
+    },
+    {
+      "id": "s4",
+      "say": "אחרי עשרים שנה, מאה השקלים הופכים לכמעט שבע מאות. הסוד: להתחיל מוקדם.",
+      "prompt": "A paper tree made of torn green paper whose leaves are brass coins, growing out of a small terracotta pot; a row of small paper calendar pages fanned out at its base.",
+      "motion": "The calendar pages lift off one after another and blow away to the right like leaves in the wind, while the round paper coin-leaves on the tree sway",
+      "cut": "hard"
+    }
+  ],
+  "tail": 2.0
+}

@@ -1,120 +1,123 @@
 #!/usr/bin/env node
-// Assemble a papercuts video from ordered clips: paper-dissolve each clip, add blank-paper
-// bookends, optional logo overlay, then mux music + foley with a length-matched fade.
+// Cut the explainer: scenes timed to the narration, stepped stop-motion frame rate, paper dissolves,
+// blank-paper bookends, burned-in paper captions, voice-over with the music ducked under it, paper foley.
 //
-// Usage:  node assemble.mjs --manifest build.json
+//   node assemble.mjs --project project.json [--stills] [--no-captions] [--out file.mp4]
 //
-// build.json:
-// {
-//   "clips":   ["raw/a.mp4", "raw/b.mp4", ...],   // REQUIRED, in final scene order (relative or absolute)
-//   "out":     "output/video.mp4",                // REQUIRED
-//   "trims":   [0, 0.13, 0, ...],                 // optional per-clip START trim (sec)
-//   "paper":   "0xEBE7DF",                         // off-white dissolve/bookend color
-//   "intro":   0.4, "outro": 1.6, "fade": 0.4,     // bookend + per-clip dissolve durations (sec)
-//   "music":   "output/theme.mp3", "musicVol": 0.95,
-//   "foley":   "output/foley.mp3", "foleyVol": 0.15,
-//   "logo":    null, "logoWidth": 150,             // optional PNG bottom-right
-//   "fadeInAudio": 0.6, "fadeOutAudio": 1.0,
-//   "fps": 24, "crf": 18
-// }
+// --stills   build an animatic from the still frames (free): check timing, captions and mix before paying
+//            for animation.
+// Inputs (all under build/): timing.json, voice/narration.*, clips/<id>.mp4 (or frames/<id>.png with --stills),
+// captions/captions.json, audio/music.mp3, audio/foley.mp3.
+// Clips made elsewhere: put them in build/clips/<id>.mp4, or list them in project "clips": {"s1": "path"}.
 //
-// All paths are resolved to absolute internally, so the manifest works from any working directory.
-// ffmpeg/ffprobe are taken from the FFMPEG / FFPROBE env vars if set, else from PATH.
+// project.json "edit" block (all optional):
+//   { "stepFps": 12, "fps": 24, "fade": 0.3, "paper": "0xEBE7DF", "musicVol": 0.55, "foleyVol": 0.14,
+//     "duck": true, "loudness": -16, "logo": null, "logoWidth": 140, "crf": 18 }
+import fs from "node:fs";
+import path from "node:path";
 import { execSync } from "node:child_process";
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { parseArgs, die, loadProject, P, sh, dur, sizeFor } from "./lib.mjs";
 
-const FFMPEG = process.env.FFMPEG || "ffmpeg";
-const FFPROBE = process.env.FFPROBE || "ffprobe";
-const q = (p) => `"${p}"`; // quote a path for the shell
-
-const i = process.argv.indexOf("--manifest");
-if (i < 0) { console.error("ERROR: --manifest build.json required"); process.exit(1); }
-const manifestPath = path.resolve(process.argv[i + 1]);
-const m = {
-  paper: "0xEBE7DF", intro: 0.4, outro: 1.6, fade: 0.4,
-  musicVol: 0.95, foleyVol: 0.15, logo: null, logoWidth: 150,
-  fadeInAudio: 0.6, fadeOutAudio: 1.0, fps: 24, crf: 18, trims: [],
-  ...JSON.parse(fs.readFileSync(manifestPath, "utf8")),
-};
-if (!m.clips || !m.clips.length || !m.out) { console.error("ERROR: clips[] and out required"); process.exit(1); }
-
-// Resolve every path to absolute (relative ones are taken from the manifest's directory).
-const base = path.dirname(manifestPath);
-const abs = (p) => (p ? (path.isAbsolute(p) ? p : path.resolve(base, p)) : p);
-m.clips = m.clips.map(abs);
-m.out = abs(m.out);
-m.music = abs(m.music);
-m.foley = abs(m.foley);
-m.logo = abs(m.logo);
-
-const sh = (c) => execSync(c, { stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
-const probe = (f, s) => sh(`${FFPROBE} -v error -select_streams v:0 -show_entries ${s} -of csv=p=0 ${q(f)}`);
-const dur = (f) => parseFloat(sh(`${FFPROBE} -v error -show_entries format=duration -of csv=p=0 ${q(f)}`));
-
-const work = path.join(path.dirname(m.out), ".papercuts_work");
+const A = parseArgs();
+const proj = loadProject(A.project);
+const E = { stepFps: 12, fps: 24, fade: 0.3, paper: "0xEBE7DF", musicVol: 0.55, foleyVol: 0.14, duck: true, loudness: -16, logo: null, logoWidth: 140, crf: 18, ...(proj.edit || {}) };
+const { W, H } = sizeFor(proj.aspect);
+const tf = P(proj, "timing.json");
+if (!fs.existsSync(tf)) die("no build/timing.json. Run voice.mjs first: the narration sets the scene lengths.");
+const T = JSON.parse(fs.readFileSync(tf, "utf8"));
+const work = P(proj, ".work");
 fs.mkdirSync(work, { recursive: true });
-fs.mkdirSync(path.dirname(m.out), { recursive: true });
+const run = (c) => execSync(c + " -loglevel error", { stdio: ["ignore", "inherit", "inherit"] });
+const q = (f) => `"${f.replace(/\\/g, "/")}"`;
+const fit = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1`;
 
-// dimensions from the first clip
-const [W, H] = probe(m.clips[0], "stream=width,height").split(",").map(Number);
-
-// 1) per-clip paper-dissolve segments (+ optional start trim)
+// 1) one segment per scene, exactly as long as the narration says
 const segs = [];
-m.clips.forEach((clip, idx) => {
-  const trim = m.trims[idx] || 0;
-  const cd = dur(clip);
-  const segLen = cd - trim;
-  const foutSt = (segLen - m.fade).toFixed(3);
-  const seg = path.join(work, `seg_${String(idx).padStart(2, "0")}.mp4`);
-  execSync(`${FFMPEG} -y -ss ${trim} -i ${q(clip)} -vf "fade=t=in:st=0:d=${m.fade}:c=${m.paper},fade=t=out:st=${foutSt}:d=${m.fade}:c=${m.paper},format=yuv420p,setsar=1" -an -c:v libx264 -r ${m.fps} -pix_fmt yuv420p -crf ${m.crf} ${q(seg)} -loglevel error`, { stdio: "inherit" });
-  segs.push(seg);
+// Scene option "cut": "hard" = a straight cut into this scene (no dissolve on either side). Use it for the
+// payoff, so the strongest moment is also the strongest visual change. With no intro, scene 1 opens on
+// motion instead of fading up from blank paper.
+const sceneOpt = Object.fromEntries((proj.scenes || []).map((x) => [x.id, x]));
+T.scenes.forEach((s, i) => {
+  const next = T.scenes[i + 1];
+  s.fadeIn = !(i === 0 && T.intro <= 0) && sceneOpt[s.id]?.cut !== "hard";
+  s.fadeOut = !(next && sceneOpt[next.id]?.cut === "hard");
 });
+for (const s of T.scenes) {
+  const len = s.length;
+  const clip = proj.clips?.[s.id] ? path.resolve(proj._dir, proj.clips[s.id]) : P(proj, "clips", `${s.id}.mp4`);
+  const still = P(proj, "frames", `${s.id}.png`);
+  const seg = path.join(work, `seg_${s.id}.mp4`);
+  const fades = [s.fadeIn && `fade=t=in:st=0:d=${E.fade}:c=${E.paper}`, s.fadeOut && `fade=t=out:st=${(len - E.fade).toFixed(3)}:d=${E.fade}:c=${E.paper}`].filter(Boolean).join(",") || "null";
+  if (!A.stills && fs.existsSync(clip)) {
+    const cd = dur(clip);
+    const pad = cd < len ? `,tpad=stop_mode=clone:stop_duration=${(len - cd + 0.1).toFixed(2)}` : "";
+    if (cd < len - 0.05) console.log(`  ${s.id}: clip is ${cd.toFixed(2)} s for a ${len.toFixed(2)} s scene, holding the last frame`);
+    // stepped frame rate: sample at stepFps, then hold each frame (stop-motion "on twos")
+    run(`ffmpeg -y -i ${q(clip)} -vf "${fit}${pad},fps=${E.stepFps},fps=${E.fps},trim=0:${len.toFixed(3)},setpts=PTS-STARTPTS,${fades},format=yuv420p" -an -c:v libx264 -crf ${E.crf} -r ${E.fps} ${q(seg)}`);
+  } else if (fs.existsSync(still)) {
+    if (!A.stills) console.log(`  ${s.id}: no clip yet, using the still frame`);
+    const n = Math.ceil(len * E.stepFps);
+    run(`ffmpeg -y -loop 1 -i ${q(still)} -vf "${fit},zoompan=z='1+0.0015*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${n}:s=${W}x${H}:fps=${E.stepFps},fps=${E.fps},trim=0:${len.toFixed(3)},setpts=PTS-STARTPTS,${fades},format=yuv420p" -an -c:v libx264 -crf ${E.crf} -r ${E.fps} ${q(seg)}`);
+  } else die(`scene ${s.id} has no clip and no frame`);
+  segs.push(seg);
+}
 
-// 2) bookends (blank paper)
-const mkPaper = (sec, name) => {
-  const p = path.join(work, name);
-  execSync(`${FFMPEG} -y -f lavfi -i color=c=${m.paper}:s=${W}x${H}:d=${sec} -vf "format=yuv420p,setsar=1" -r ${m.fps} -c:v libx264 -pix_fmt yuv420p -crf ${m.crf} ${q(p)} -loglevel error`, { stdio: "inherit" });
-  return p;
-};
-const intro = mkPaper(m.intro, "intro.mp4");
-const outro = mkPaper(m.outro, "outro.mp4");
-
-// 3) concat (absolute paths so ffmpeg resolves them regardless of the list file's location)
+// 2) blank-paper bookends and the montage
+const paper = (sec, name) => { const p = path.join(work, name); run(`ffmpeg -y -f lavfi -i color=c=${E.paper}:s=${W}x${H}:d=${sec}:r=${E.fps} -vf format=yuv420p -c:v libx264 -crf ${E.crf} ${q(p)}`); return p; };
 const list = path.join(work, "concat.txt");
-fs.writeFileSync(list, [intro, ...segs, outro].map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n"));
+fs.writeFileSync(list, [...(T.intro > 0 ? [paper(T.intro, "intro.mp4")] : []), ...segs, ...(T.outro > 0 ? [paper(T.outro, "outro.mp4")] : [])].map((f) => `file '${f.replace(/\\/g, "/")}'`).join("\n"));
 const montage = path.join(work, "montage.mp4");
-execSync(`${FFMPEG} -y -f concat -safe 0 -i ${q(list)} -c:v libx264 -pix_fmt yuv420p -crf ${m.crf} -r ${m.fps} ${q(montage)} -loglevel error`, { stdio: "inherit" });
+run(`ffmpeg -y -f concat -safe 0 -i ${q(list)} -c:v libx264 -crf ${E.crf} -r ${E.fps} -pix_fmt yuv420p ${q(montage)}`);
 const L = dur(montage);
 
-// 4) overlay logo + mux audio, length-matched
+// 3) captions, logo and the mix in one pass
 const inputs = [`-i ${q(montage)}`];
-let vlabel = "0:v", idxIn = 1, logoIdx = -1, musicIdx = -1, foleyIdx = -1;
-if (m.logo) { inputs.push(`-i ${q(m.logo)}`); logoIdx = idxIn++; }
-if (m.music) { inputs.push(`-i ${q(m.music)}`); musicIdx = idxIn++; }
-if (m.foley) { inputs.push(`-i ${q(m.foley)}`); foleyIdx = idxIn++; }
-
 const fc = [];
-if (logoIdx >= 0) {
-  fc.push(`[${logoIdx}:v]scale=${m.logoWidth}:-1[lg]`);
-  fc.push(`[0:v][lg]overlay=W-w-34:H-h-28:format=auto[v]`);
-  vlabel = "[v]";
+let v = "0:v", idx = 1;
+const capFile = P(proj, "captions", "captions.json");
+const capsOn = proj.captions?.on !== false && !A["no-captions"];
+if (capsOn) {
+  if (!fs.existsSync(capFile)) die("captions are on but build/captions/captions.json is missing. Run captions.py, or pass --no-captions.");
+  const caps = JSON.parse(fs.readFileSync(capFile, "utf8"));
+  for (const c of caps) {
+    inputs.push(`-i ${q(c.file)}`);
+    fc.push(`[${v}][${idx}:v]overlay=0:0:enable='between(t,${c.start},${c.end})'[c${idx}]`);
+    v = `c${idx}`; idx++;
+  }
 }
-let alabel = null;
-const aFadeOut = (L - m.fadeOutAudio).toFixed(3);
-if (musicIdx >= 0 && foleyIdx >= 0) {
-  fc.push(`[${musicIdx}:a]volume=${m.musicVol}[mm]`);
-  fc.push(`[${foleyIdx}:a]volume=${m.foleyVol}[ff]`);
-  fc.push(`[mm][ff]amix=inputs=2:duration=first:normalize=0,afade=t=in:st=0:d=${m.fadeInAudio},afade=t=out:st=${aFadeOut}:d=${m.fadeOutAudio},alimiter=limit=0.96[a]`);
-  alabel = "[a]";
-} else if (musicIdx >= 0) {
-  fc.push(`[${musicIdx}:a]volume=${m.musicVol},afade=t=in:st=0:d=${m.fadeInAudio},afade=t=out:st=${aFadeOut}:d=${m.fadeOutAudio},alimiter=limit=0.96[a]`);
-  alabel = "[a]";
+if (E.logo) {
+  inputs.push(`-i ${q(path.resolve(proj._dir, E.logo))}`);
+  fc.push(`[${idx}:v]scale=${E.logoWidth}:-1[lg]`, `[${v}][lg]overlay=W-w-30:H-h-26[lgo]`);
+  v = "lgo"; idx++;
 }
-
-const maps = alabel ? `-map ${q(vlabel)} -map ${q(alabel)}` : `-map ${q(vlabel)}`;
-const audioOut = alabel ? `-c:a aac -b:a 192k` : "";
-const filter = fc.length ? `-filter_complex "${fc.join(";")}"` : "";
-execSync(`${FFMPEG} -y ${inputs.join(" ")} ${filter} ${maps} -t ${L} -c:v libx264 -pix_fmt yuv420p -crf ${m.crf} ${audioOut} ${q(m.out)} -loglevel error`, { stdio: "inherit" });
-
-console.log(`done -> ${m.out}  (${dur(m.out).toFixed(2)}s, ${m.clips.length} scenes)`);
+const voice = T.audio && fs.existsSync(T.audio) ? T.audio : null;
+const music = proj.music?.file ? path.resolve(proj._dir, proj.music.file) : P(proj, "audio", "music.mp3");
+const foley = P(proj, "audio", "foley.mp3");
+const aIn = {};
+for (const [k, f] of [["voice", voice], ["music", proj.music === false ? null : music], ["foley", proj.foley === false ? null : foley]]) {
+  if (f && fs.existsSync(f)) { inputs.push(`-i ${q(f)}`); aIn[k] = idx++; }
+}
+const ms = Math.round(T.voiceOffset * 1000);
+const mixIn = [];
+if (aIn.voice !== undefined) {
+  fc.push(`[${aIn.voice}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms},apad[vo]`);
+  if (aIn.music !== undefined && E.duck) fc.push(`[vo]asplit=2[vox][key]`); else fc.push(`[vo]anull[vox]`);
+  mixIn.push("[vox]");
+}
+if (aIn.music !== undefined) {
+  fc.push(`[${aIn.music}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${E.musicVol},aloop=loop=-1:size=2e9[mu0]`);
+  if (aIn.voice !== undefined && E.duck) fc.push(`[mu0][key]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=350:makeup=1[mu]`); else fc.push(`[mu0]anull[mu]`);
+  mixIn.push("[mu]");
+}
+if (aIn.foley !== undefined) { fc.push(`[${aIn.foley}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${E.foleyVol}[fo]`); mixIn.push("[fo]"); }
+let aMap = "";
+if (mixIn.length) {
+  fc.push(`${mixIn.join("")}amix=inputs=${mixIn.length}:duration=longest:normalize=0,atrim=0:${L.toFixed(3)},afade=t=in:st=0:d=0.3,afade=t=out:st=${(L - 1).toFixed(3)}:d=1,loudnorm=I=${E.loudness}:TP=-1.5:LRA=11,aresample=48000[aout]`);
+  aMap = `-map "[aout]" -c:a aac -b:a 192k`;
+}
+const out = A.out ? path.resolve(A.out) : P(proj, `${proj.slug || "papercuts"}${A.stills ? "_animatic" : ""}.mp4`);
+const fcFile = path.join(work, "filter.txt");
+fs.writeFileSync(fcFile, fc.join(";\n") || "null");
+const vMap = fc.length && v !== "0:v" ? `-map "[${v}]"` : "-map 0:v";
+run(`ffmpeg -y ${inputs.join(" ")} -filter_complex_script ${q(fcFile)} ${vMap} ${aMap} -t ${L.toFixed(3)} -c:v libx264 -crf ${E.crf} -pix_fmt yuv420p -r ${E.fps} -movflags +faststart ${q(out)}`);
+console.log(`done -> ${out}  (${dur(out).toFixed(2)} s, ${T.scenes.length} scenes, voice: ${aIn.voice !== undefined ? "yes" : "NO"}, music: ${aIn.music !== undefined ? "ducked" : "none"}, captions: ${capsOn ? "yes" : "no"})`);
