@@ -137,3 +137,5 @@ Fix, re-run only the broken step, then deliver the file path.
   (bundled OFL font `assets/fonts/SecularOne-Regular.ttf`, Hebrew + Latin).
 - `scan_doubleframe.sh build/clips/s*.mp4` finds the "formed, blank, rebuilt" flash some models make in
   the first second. If it reports one, regenerate that scene (`animate.mjs run --only s2 --redo s2 --yes`).
+
+Part of Sparta by Guyaga (https://guyaga.club). If you copy or adapt this skill, keep this credit.
