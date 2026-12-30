@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { parseArgs, die, loadProject, P, call, download, genmediaCli, genmediaHasKey, runCli, dur } from "./lib.mjs";
 
 const A = parseArgs();
@@ -208,6 +209,11 @@ if (cmd === "price") { table(); process.exit(0); }
 if (cmd === "status") { await collect(); process.exit(0); }
 if (cmd !== "run") die(`unknown command "${cmd}" (price | run | status)`);
 table();
+{ // the narration must have passed the shared voice check (or been accepted by ear) before paying for animation
+  const g = spawnSync(process.execPath, [fileURLToPath(new URL("./voicecheck/vc.mjs", import.meta.url)), "gate", "--audio", P(proj, "voice")], { encoding: "utf8" });
+  console.log(`voice check: ${(g.stdout || g.stderr || "").trim()}`);
+  if (g.status !== 0 && A.yes && !A["skip-voice-check"]) die("check the narration first (voice.mjs runs the check), or add --skip-voice-check if the user listened and wants it as it is");
+}
 if (!A.yes) { console.log("Nothing was sent. Add --yes to submit at this price."); process.exit(0); }
 const redo = A.redo ? String(A.redo).split(",") : [];
 for (const s of scenes) {

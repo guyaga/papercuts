@@ -14,6 +14,7 @@ torn-paper captions (Hebrew right to left works), a music bed that ducks under t
 - **Cost:** pictures about $0.05-0.20 each, voice and music a few cents, animation about $1.80 for a 25 second draft at 480p and about $6.50 at 1080p. The animatic is free, and the animation price is shown before anything is paid.
 - **Time:** the free animatic comes first, in minutes; the animated draft takes longer (estimate: tens of minutes, mostly the Kling jobs).
 - **Works with:** ai-voice-audio (ElevenLabs), gemini-tts, gpt2-image, kling, ai-video-analyzer, ultimate-subs-maker.
+- **Voice check:** before the paid animation, the voice is heard back and compared with the script (the shared Sparta voice check): a table of written / heard / fix, retakes of only the failing lines, and fixes saved to your pronunciation list for next time. Uses your ElevenLabs key (Scribe) or your Gemini key, under $0.01 a film.
 - **Install:** Members: copy the install prompt from the skill's page at guyaga.club. Or by hand: `git clone https://github.com/guyaga/papercuts ~/.claude/skills/papercuts`
 
 ## What you need

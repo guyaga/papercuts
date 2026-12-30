@@ -3,6 +3,8 @@
 //
 //   node voice.mjs --project project.json [--engine auto|eleven|gemini] [--force]
 //   node voice.mjs --project project.json --retime     rebuild timing/captions from the saved recording (free)
+//   After voicing, the shared voice check (scripts/voicecheck) listens back: written / heard / fix, one retake of the
+//   narration if it fails, polish, and exit 2 if it still fails. --no-check skips it. animate.mjs refuses unchecked audio.
 //
 // Writes  build/voice/narration.(mp3|wav)  and  build/timing.json:
 //   scenes[]   start/end of every scene in final-video seconds (scene length follows the narration)
@@ -22,6 +24,8 @@
 //     "gap": 0.45 }
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { parseArgs, die, loadProject, P, elevenCli, runCli, call, sh, dur } from "./lib.mjs";
 
 const A = parseArgs();
@@ -204,3 +208,17 @@ fs.writeFileSync(timingFile, JSON.stringify(timing, null, 2));
 console.log(`voice: ${r.route} -> ${r.audio} (${voiceLen.toFixed(2)} s)`);
 for (const s of sc) console.log(`  ${s.id}  ${s.start.toFixed(2)}-${s.end.toFixed(2)} s  (${s.length.toFixed(2)} s on screen)`);
 console.log(`captions: ${captions.length} chunks   video length: ${total.toFixed(2)} s   -> ${timingFile}`);
+
+// The shared voice check, before any paid step: the narration against the scenes' lines.
+if (!A["no-check"]) {
+  const vc = fileURLToPath(new URL("./voicecheck/vc.mjs", import.meta.url));
+  const script = path.join(outDir, "script.txt");
+  fs.writeFileSync(script, scenes.map((s) => s.say).join("\n") + "\n");
+  const again = `"${process.execPath}" "${fileURLToPath(import.meta.url)}" --project "${path.resolve(A.project)}" --force --no-check${A.engine ? ` --engine ${A.engine}` : ""}`;
+  const chk = spawnSync(process.execPath, [vc, "check", "--script", script, "--audio", r.audio, "--lang", (proj.lang || "he").slice(0, 2), "--regen", "--regen-cmd", again], { stdio: "inherit" });
+  if (chk.status !== 0) {
+    console.log("Fix before animating: change the word's spelling in that scene's \"say\" (the way it is said), then run voice.mjs --force again. " +
+      "If the user listened and it is fine: node scripts/voicecheck/vc.mjs accept --audio " + r.audio);
+    process.exit(2);
+  }
+}
