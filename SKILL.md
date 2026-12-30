@@ -68,6 +68,7 @@ Eleven v4 with `/with-timestamps` (CLI if signed in, else API), or Gemini 3.8 Fl
 no subscription). Writes `build/voice/narration.*` and `build/timing.json`: **each scene lasts as long as its
 narration**, cuts land just before the next line, and captions get word timing. Listen to it. If the
 reported length is off target, edit the words and rerun with `--force` (cheap).
+Then check it with the voice skill (wrong or misread words, weak pauses, risky Hebrew words): `node ~/.claude/skills/ai-voice-audio/scripts/el.mjs check --script script.txt --audio build/voice/narration.wav` (one beat per line in `script.txt`; exit 0 = pass).
 
 ## 3. Frames
 
