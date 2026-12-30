@@ -113,8 +113,7 @@ node SKILL/scripts/assemble.mjs --project project.json
 bash SKILL/scripts/contact_sheet.sh video build/sheet.jpg 6 1 build/<slug>.mp4
 node SKILL/scripts/verify.mjs --project project.json
 ```
-The cut: 12 fps stepped motion, "on twos" (`edit.stepFps`; set 8 for a chunkier "on threes" look when
-floating pieces still feel smooth), paper dissolves (a hard cut where a scene says so),
+The cut: stepped stop-motion at `edit.stepFps` (see the frame-rate rule below), paper dissolves (a hard cut where a scene says so),
 an opening on motion and a blank-paper end, captions, voice
 with ducked music and foley, loudness normalised to -16 LUFS. Then:
 - `ffprobe` the file: one video and one audio stream, the length `voice.mjs` reported.
@@ -122,6 +121,21 @@ with ducked music and foley, loudness normalised to -16 LUFS. Then:
 - `verify.mjs` (Gemini) transcribes the narration and captions and lists defects with timestamps.
 - If the `edit-director` skill is installed, run its critique mode on the cut.
 Fix, re-run only the broken step, then deliver the file path.
+
+### Frame rate rule: 8 or 12 fps, whichever looks better
+
+Both 8 and 12 fps are fine. There is no wrong answer, so pick by eye:
+- **12 fps** ("on twos", the default): smoother motion. Use it when pieces travel far or the film is calm.
+- **8 fps** ("on threes"): choppier, more hand-made. Use it when the motion still feels too smooth or
+  "AI", or the brief wants a crafty, handmade feel.
+
+When unsure, make a free 3-second test of both from the same clip and let the user pick (or pick
+yourself after reading both frame sheets, and say which and why):
+```bash
+for f in 12 8; do ffmpeg -y -t 3 -i build/clips/s2.mp4 -vf "fps=$f,fps=24,format=yuv420p" -an -c:v libx264 -crf 18 -r 24 build/test_${f}fps.mp4; done
+```
+Set the winner as `"edit": { "stepFps": 8 }` (or 12) in project.json and re-run only `assemble.mjs`.
+No new generation is needed: the frame rate is applied in the edit.
 
 ## Gotchas
 

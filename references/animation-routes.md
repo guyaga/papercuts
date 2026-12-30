@@ -38,7 +38,7 @@ with `--provider pika` or `--provider fal`.
 - The prompt asks for stepped, "on twos" paper motion with a locked-off camera, and forbids morphing,
   3D and new text (see `stopMotionPrompt` in `animate.mjs`).
 - `assemble.mjs` then resamples every clip to 12 fps and holds each frame twice (`edit.stepFps`), so
-  even a smooth model output reads as stop-motion. Set `"edit": { "stepFps": 8 }` for a choppier look,
+  even a smooth model output reads as stop-motion. Both 8 and 12 are fine (see the frame-rate rule in SKILL.md): set `"edit": { "stepFps": 8 }` for a choppier, hand-made look,
   or 24 to turn it off.
 - Paper dissolves between scenes and blank-paper bookends come from the edit, not the model.
 
